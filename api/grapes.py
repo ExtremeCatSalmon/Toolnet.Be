@@ -9,7 +9,7 @@ from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Query
 from core.auth import get_current_user
 from core.database import get_db
-from models.schemas import GrapeCreateRequest, GrapeResponse, GrapesResponse, StandardResponse
+from models.schemas import GrapeCreateRequest, GrapeResponse, GrapesResponse, StandardResponse, TnFileListResponse
 
 PAGE_SIZE = 10
 router = APIRouter()
@@ -135,6 +135,32 @@ def download_tn_file(tn_id: int, db: sqlite3.Connection = Depends(get_db)):
     if not path.is_file():
         raise HTTPException(status_code=404, detail="저장된 파일을 찾을 수 없습니다.")
     return FileResponse(path, media_type="application/octet-stream", filename=f"{row['title']}.tn")
+
+@router.get("/tn/list", response_model=TnFileListResponse)
+def get_tn_file_list(
+    page: int = Query(1, ge=1, description="페이지 번호"),
+    db: sqlite3.Connection = Depends(get_db),
+):
+    offset = (page - 1) * PAGE_SIZE
+    rows = db.execute(
+        """
+        SELECT id, title, user, description
+        FROM tn_files
+        ORDER BY created_at DESC, id DESC
+        LIMIT ? OFFSET ?
+        """,
+        (PAGE_SIZE, offset),
+    ).fetchall()
+    data = [
+        {
+            "title": row["title"],
+            "user": row["user"],
+            "description": row["description"],
+            "file_link": f"/tn/{row['id']}/file",
+        }
+        for row in rows
+    ]
+    return {"ok": True, "message": "Success", "data": data}
 
 @router.post("/grapes", response_model=StandardResponse)
 def create_grape(req: GrapeCreateRequest, db: sqlite3.Connection = Depends(get_db), current_user: str = Depends(get_current_user)):
