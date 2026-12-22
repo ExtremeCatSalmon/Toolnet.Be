@@ -3,7 +3,7 @@ from .config import settings
 
 
 def init_db():
-    with sqlite3.connect(settings.DB_NAME) as conn:
+    with sqlite3.connect(settings.DB_NAME, check_same_thread=False) as conn:
         conn.execute("PRAGMA foreign_keys = ON;")
         conn.execute('''
             CREATE TABLE IF NOT EXISTS users (
@@ -27,10 +27,11 @@ def init_db():
 
 
 def get_db():
-    conn = sqlite3.connect(settings.DB_NAME)
+    conn = sqlite3.connect(settings.DB_NAME, check_same_thread=False)
     conn.execute("PRAGMA foreign_keys = ON;")
     conn.row_factory = sqlite3.Row
     try:
         yield conn
     finally:
         conn.close()
+
