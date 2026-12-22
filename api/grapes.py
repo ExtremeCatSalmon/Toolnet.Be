@@ -2,14 +2,12 @@ import json
 import struct
 import uuid
 from pathlib import Path
-from fastapi import APIRouter, UploadFile, File, Form
+from fastapi import APIRouter, UploadFile, File, Form, Depends, HTTPException, Query
 from fastapi.responses import FileResponse
 import sqlite3
-from typing import Optional
-from fastapi import APIRouter, Depends, HTTPException, Query
 from core.auth import get_current_user
 from core.database import get_db
-from models.schemas import GrapeCreateRequest, GrapeResponse, GrapesResponse, StandardResponse, TnFileListResponse
+from models.schemas import TnFileListResponse
 
 PAGE_SIZE = 10
 router = APIRouter()
@@ -136,101 +134,21 @@ def download_tn_file(tn_id: int, db: sqlite3.Connection = Depends(get_db)):
         raise HTTPException(status_code=404, detail="저장된 파일을 찾을 수 없습니다.")
     return FileResponse(path, media_type="application/octet-stream", filename=f"{row['title']}.tn")
 
+
+
+
+
 @router.get("/tn/list", response_model=TnFileListResponse)
-def get_tn_file_list(
-    page: int = Query(1, ge=1, description="페이지 번호"),
-    db: sqlite3.Connection = Depends(get_db),
-):
+def get_tn_file_list(page: int = Query(1, ge=1, description="페이지 번호"), db: sqlite3.Connection = Depends(get_db)):
     offset = (page - 1) * PAGE_SIZE
     rows = db.execute(
-        """
-        SELECT id, title, user, description
-        FROM tn_files
-        ORDER BY created_at DESC, id DESC
-        LIMIT ? OFFSET ?
-        """,
+        "SELECT id, title, user, description FROM tn_files ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?",
         (PAGE_SIZE, offset),
     ).fetchall()
-    data = [
-        {
-            "title": row["title"],
-            "user": row["user"],
-            "description": row["description"],
-            "file_link": f"/tn/{row['id']}/file",
-        }
-        for row in rows
-    ]
+    data = [{
+        "title": row["title"],
+        "user": row["user"],
+        "description": row["description"],
+        "file_link": f"/tn/{row['id']}/file",
+    } for row in rows]
     return {"ok": True, "message": "Success", "data": data}
-
-@router.post("/grapes", response_model=StandardResponse)
-def create_grape(req: GrapeCreateRequest, db: sqlite3.Connection = Depends(get_db), current_user: str = Depends(get_current_user)):
-    for node in req.nodes:
-        for s in node.sans:
-            if len(s) != 2:
-                raise HTTPException(status_code=422, detail="sans 데이터는 반드시 2개의 원소를 가져야 합니다.")
-
-    meta_json = req.meta.model_dump_json()
-    nodes_json = json.dumps([node.model_dump() for node in req.nodes])
-
-    cursor = db.execute(
-        "INSERT INTO grapes (user, meta, nodes, raw) VALUES (?, ?, ?, ?)",
-        (current_user, meta_json, nodes_json, req.raw)
-    )
-    db.commit()
-    return {"ok": True, "message": f"Grape 저장 성공 ({cursor.lastrowid})"}
-
-@router.get("/grapes/{grape_id}", response_model=GrapeResponse)
-def get_grape(grape_id: int, db: sqlite3.Connection = Depends(get_db)):
-    row = db.execute("SELECT id, meta, nodes, raw FROM grapes WHERE id = ?", (grape_id,)).fetchone()
-    if not row:
-        return {"ok": False, "message": "Grape not found.", "data": None}
-    
-    return {
-        "ok": True, "message": "Success",
-        "data": {
-            "id": row["id"],
-            "meta": json.loads(row["meta"]),
-            "nodes": json.loads(row["nodes"]),
-            "raw": row["raw"]
-        }
-    }
-
-@router.get("/grapes", response_model=GrapesResponse)
-def get_grapes_list(
-    page: int = Query(..., description="몇번째 패이지 요청인가?"),
-    user: Optional[str] = Query(None, description="어떤 유저의 노드에 대한 요청인가?"),
-    sort: Optional[int] = Query(None, description="정렬 방식 (0:오래된순, 1:최신순, 2:다운로드 적은순, 3:다운로드 많은순)"),
-    db: sqlite3.Connection = Depends(get_db)
-):
-    offset = (max(1, page) - 1) * PAGE_SIZE
-    
-    query_parts = ["SELECT id, meta, nodes, raw FROM grapes"]
-    conditions, params = [], []
-    
-    if user:
-        conditions.append("user = ?")
-        params.append(user)
-    if conditions:
-        query_parts.append("WHERE " + " AND ".join(conditions))
-        
-    sort_mapping = {0: "id ASC", 1: "id DESC", 2: "downloads ASC", 3: "downloads DESC"}
-    order_by = sort_mapping.get(sort, "id DESC")
-        
-    query_parts.append(f"ORDER BY {order_by} LIMIT ? OFFSET ?")
-    params.extend([PAGE_SIZE, offset])
-    
-    rows = db.execute(" ".join(query_parts), tuple(params)).fetchall()
-    data = [{"id": r["id"], "meta": json.loads(r["meta"]), "nodes": json.loads(r["nodes"]), "raw": r["raw"]} for r in rows]
-    return {"ok": True, "message": "Success", "data": data}
-
-
-
-
-
-
-
-
-
-
-
-
