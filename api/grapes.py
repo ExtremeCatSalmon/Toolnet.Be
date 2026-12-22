@@ -2,12 +2,14 @@ import json
 import struct
 import uuid
 from pathlib import Path
-from fastapi import APIRouter, UploadFile, File, Form, Depends, HTTPException
+from fastapi import APIRouter, UploadFile, File, Form, Depends, HTTPException, Query
 from fastapi.responses import FileResponse
 import sqlite3
 from core.auth import get_current_user
 from core.database import get_db
+from models.schemas import TnFileListResponse
 
+PAGE_SIZE = 10
 router = APIRouter()
 
 def validate_tn_file(data: bytes) -> str:
@@ -135,3 +137,18 @@ def download_tn_file(tn_id: int, db: sqlite3.Connection = Depends(get_db)):
 
 
 
+
+@router.get("/tn/list", response_model=TnFileListResponse)
+def get_tn_file_list(page: int = Query(1, ge=1, description="페이지 번호"), db: sqlite3.Connection = Depends(get_db)):
+    offset = (page - 1) * PAGE_SIZE
+    rows = db.execute(
+        "SELECT id, title, user, description FROM tn_files ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?",
+        (PAGE_SIZE, offset),
+    ).fetchall()
+    data = [{
+        "title": row["title"],
+        "user": row["user"],
+        "description": row["description"],
+        "file_link": f"/tn/{row['id']}/file",
+    } for row in rows]
+    return {"ok": True, "message": "Success", "data": data}

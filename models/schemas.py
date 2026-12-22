@@ -1,9 +1,21 @@
 from pydantic import BaseModel, EmailStr
+from typing import List
 
 
 class StandardResponse(BaseModel):
     ok: bool
     message: str
+
+
+class TnFileListItem(BaseModel):
+    title: str
+    user: str
+    description: str
+    file_link: str
+
+
+class TnFileListResponse(StandardResponse):
+    data: List[TnFileListItem] = []
 
 
 class EmailRequest(BaseModel):
