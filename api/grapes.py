@@ -1,6 +1,9 @@
 import json
 import struct
-from fastapi import APIRouter, UploadFile, File
+import uuid
+from pathlib import Path
+from fastapi import APIRouter, UploadFile, File, Form
+from fastapi.responses import FileResponse
 import sqlite3
 from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -88,29 +91,50 @@ def validate_tn_file(data: bytes) -> str:
         raise ValueError("TN 파일 끝에 예상하지 못한 데이터가 있습니다.")
     return "TN v1"
 
-@router.post("/grapes/upload", response_model=StandardResponse)
+@router.post("/tn/upload")
 async def upload_tn_file(
+    title: str = Form(...),
     file: UploadFile = File(...),
+    description: str = Form(...),
     db: sqlite3.Connection = Depends(get_db),
     current_user: str = Depends(get_current_user),
 ):
+    if not title.strip():
+        raise HTTPException(status_code=422, detail="제목은 비워둘 수 없습니다.")
     if not file.filename or not file.filename.lower().endswith(".tn"):
         raise HTTPException(status_code=415, detail=".tn 파일만 업로드할 수 있습니다.")
-    content = await file.read()
+    content = await file.read(32 * 1024 * 1024 + 1)
     try:
         validate_tn_file(content)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
-    meta_json = json.dumps({"name": file.filename, "description": "Uploaded TN file"}, ensure_ascii=False)
-    cursor = db.execute(
-        "INSERT INTO grapes (user, meta, nodes, raw) VALUES (?, ?, ?, ?)",
-        (current_user, meta_json, "[]", content.hex())
-    )
-    db.commit()
-    return {"ok": True, "message": f"TN 파일 업로드 성공 ({cursor.lastrowid})"}
+    upload_dir = Path(__file__).resolve().parent.parent / "uploads"
+    upload_dir.mkdir(parents=True, exist_ok=True)
+    stored_name = f"{uuid.uuid4().hex}.tn"
+    stored_path = upload_dir / stored_name
+    try:
+        stored_path.write_bytes(content)
+        cursor = db.execute(
+            "INSERT INTO tn_files (title, user, description, file_path) VALUES (?, ?, ?, ?)",
+            (title.strip(), current_user, description, stored_name),
+        )
+        db.commit()
+    except Exception:
+        stored_path.unlink(missing_ok=True)
+        raise
+    return {"ok": True, "message": "TN 파일 업로드 완료", "data": {"id": cursor.lastrowid, "file_link": f"/tn/{cursor.lastrowid}/file"}}
 
 
+@router.get("/tn/{tn_id}/file")
+def download_tn_file(tn_id: int, db: sqlite3.Connection = Depends(get_db)):
+    row = db.execute("SELECT title, file_path FROM tn_files WHERE id = ?", (tn_id,)).fetchone()
+    if not row:
+        raise HTTPException(status_code=404, detail="TN 파일을 찾을 수 없습니다.")
+    path = Path(__file__).resolve().parent.parent / "uploads" / row["file_path"]
+    if not path.is_file():
+        raise HTTPException(status_code=404, detail="저장된 파일을 찾을 수 없습니다.")
+    return FileResponse(path, media_type="application/octet-stream", filename=f"{row['title']}.tn")
 
 @router.post("/grapes", response_model=StandardResponse)
 def create_grape(req: GrapeCreateRequest, db: sqlite3.Connection = Depends(get_db), current_user: str = Depends(get_current_user)):
@@ -172,6 +196,8 @@ def get_grapes_list(
     rows = db.execute(" ".join(query_parts), tuple(params)).fetchall()
     data = [{"id": r["id"], "meta": json.loads(r["meta"]), "nodes": json.loads(r["nodes"]), "raw": r["raw"]} for r in rows]
     return {"ok": True, "message": "Success", "data": data}
+
+
 
 
 

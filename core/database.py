@@ -26,6 +26,7 @@ def init_db():
         if current_version < 3:
             conn.execute('''CREATE TABLE IF NOT EXISTS user_node_inventory (user TEXT NOT NULL, node_id INTEGER NOT NULL, added_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY (user, node_id), FOREIGN KEY(user) REFERENCES users(email) ON DELETE CASCADE, FOREIGN KEY(node_id) REFERENCES node_data(id) ON DELETE CASCADE)''')
             conn.execute("PRAGMA user_version = 3;")
+        conn.execute("CREATE TABLE IF NOT EXISTS tn_files (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, user TEXT NOT NULL, description TEXT NOT NULL, file_path TEXT NOT NULL, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, FOREIGN KEY(user) REFERENCES users(email) ON DELETE CASCADE)")
         conn.commit()
 
 
@@ -37,3 +38,5 @@ def get_db():
         yield conn
     finally:
         conn.close()
+
+
