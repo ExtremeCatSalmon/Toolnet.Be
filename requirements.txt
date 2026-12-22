@@ -5,3 +5,4 @@ pydantic-settings
 PyJWT
 redis
 email-validator
+python-multipart
