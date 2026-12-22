@@ -55,6 +55,15 @@ class GrapeResponse(StandardResponse):
 class GrapesResponse(StandardResponse):
     data: List[Grape] = []
 
+class TnFileListItem(BaseModel):
+    title: str
+    user: str
+    description: str
+    file_link: str
+
+class TnFileListResponse(StandardResponse):
+    data: List[TnFileListItem] = []
+
 class NodeDataCreateResponse(StandardResponse):
     data: Optional[NodeDataId] = None
 
