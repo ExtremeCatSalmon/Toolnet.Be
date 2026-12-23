@@ -45,8 +45,8 @@ def validate_tn_file(data: bytes) -> str:
         raise ValueError("TN 파일 매직이 올바르지 않습니다.")
     offset = 4
     version, = read("<I")
-    if version != 2:
-        raise ValueError(f"지원하지 않는 TN 버전입니다: {version}. 현재는 v2 파일만 업로드할 수 있습니다.")
+    if version not in (1, 2, 3, 4):
+        raise ValueError(f"지원하지 않는 TN 버전입니다: {version}")
 
     sources = []
     while True:
@@ -99,17 +99,19 @@ def validate_tn_file(data: bytes) -> str:
         raise ValueError("노드 관계가 존재하지 않는 ID를 참조합니다.")
 
     # v2+ stores 8 input names and 2 flow names for every source.
-    for _ in sources:
-        for _slot in range(10):
-            name_length, = read("<B")
-            if name_length > 127:
-                raise ValueError("포트 이름은 127바이트 이하여야 합니다.")
-            try:
-                name = read_bytes(name_length).decode("utf-8")
-            except UnicodeDecodeError as exc:
-                raise ValueError("포트 이름은 UTF-8이어야 합니다.") from exc
-            if "\n" in name or "\r" in name or "\x00" in name:
-                raise ValueError("포트 이름은 NUL과 개행이 없는 단일 행이어야 합니다.")
+    if version >= 2:
+        for _ in sources:
+            for _slot in range(10):
+                name_length, = read("<B")
+                if name_length > 127:
+                    raise ValueError("포트 이름은 127바이트 이하여야 합니다.")
+                try:
+                    name = read_bytes(name_length).decode("utf-8")
+                except UnicodeDecodeError as exc:
+                    raise ValueError("포트 이름은 UTF-8이어야 합니다.") from exc
+                if "\n" in name or "\r" in name or "\x00" in name:
+                    raise ValueError("포트 이름은 NUL과 개행이 없는 단일 행이어야 합니다.")
+
 
     angles = [0.0] * node_count
     lengths = [[0.0] * 8 for _ in range(node_count)]
@@ -194,6 +196,8 @@ def get_tn_file_list(page: int = Query(1, ge=1, description="페이지 번호"),
         "file_link": f"/tn/{row['id']}/file",
     } for row in rows]
     return {"ok": True, "message": "Success", "data": data}
+
+
 
 
 
