@@ -9,6 +9,7 @@ class StandardResponse(BaseModel):
 
 class TnFileListItem(BaseModel):
     title: str
+    file_name: str
     user: str
     description: str
     file_link: str
@@ -31,3 +32,6 @@ class SignupRequest(BaseModel):
 class LoginRequest(BaseModel):
     email: EmailStr
     code: str
+
+
+
