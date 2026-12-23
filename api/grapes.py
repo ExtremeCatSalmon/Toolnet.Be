@@ -154,8 +154,8 @@ async def upload_tn_file(
     try:
         stored_path.write_bytes(content)
         cursor = db.execute(
-            "INSERT INTO tn_files (title, user, description, file_path) VALUES (?, ?, ?, ?)",
-            (title.strip(), current_user, description, stored_name),
+            "INSERT INTO tn_files (title, user, description, file_path, file_name) VALUES (?, ?, ?, ?, ?)",
+            (title.strip(), current_user, description, stored_name, Path(file.filename).name),
         )
         db.commit()
     except Exception:
@@ -182,16 +182,18 @@ def download_tn_file(tn_id: int, db: sqlite3.Connection = Depends(get_db)):
 def get_tn_file_list(page: int = Query(1, ge=1, description="페이지 번호"), db: sqlite3.Connection = Depends(get_db)):
     offset = (page - 1) * PAGE_SIZE
     rows = db.execute(
-        "SELECT id, title, user, description FROM tn_files ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?",
+        "SELECT id, title, user, description, file_name FROM tn_files ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?",
         (PAGE_SIZE, offset),
     ).fetchall()
     data = [{
         "title": row["title"],
+        "file_name": row["file_name"] or row["title"],
         "user": row["user"],
         "description": row["description"],
         "file_link": f"/tn/{row['id']}/file",
     } for row in rows]
     return {"ok": True, "message": "Success", "data": data}
+
 
 
 

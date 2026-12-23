@@ -23,6 +23,9 @@ def init_db():
                 FOREIGN KEY(user) REFERENCES users(email) ON DELETE CASCADE
             )
         ''')
+        columns = {row[1] for row in conn.execute("PRAGMA table_info(tn_files)").fetchall()}
+        if "file_name" not in columns:
+            conn.execute("ALTER TABLE tn_files ADD COLUMN file_name TEXT NOT NULL DEFAULT ''")
         conn.commit()
 
 
@@ -34,4 +37,5 @@ def get_db():
         yield conn
     finally:
         conn.close()
+
 
