@@ -139,13 +139,14 @@ async def upload_tn_file(
 ):
     if not title.strip():
         raise HTTPException(status_code=422, detail="제목은 비워둘 수 없습니다.")
-    if not file.filename or not file.filename.lower().endswith(".tn"):
-        raise HTTPException(status_code=415, detail=".tn 파일만 업로드할 수 있습니다.")
+    if not file.filename or Path(file.filename).suffix.lower() not in {".tn", ".lua"}:
+        raise HTTPException(status_code=415, detail=".tn 또는 .lua 파일만 업로드할 수 있습니다.")
     content = await file.read(32 * 1024 * 1024 + 1)
-    try:
-        validate_tn_file(content)
-    except ValueError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    if Path(file.filename).suffix.lower() == ".tn":
+        try:
+            validate_tn_file(content)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
 
     upload_dir = Path(__file__).resolve().parent.parent / "uploads"
     upload_dir.mkdir(parents=True, exist_ok=True)
@@ -166,13 +167,13 @@ async def upload_tn_file(
 
 @router.get("/tn/{tn_id}/file")
 def download_tn_file(tn_id: int, db: sqlite3.Connection = Depends(get_db)):
-    row = db.execute("SELECT title, file_path FROM tn_files WHERE id = ?", (tn_id,)).fetchone()
+    row = db.execute("SELECT title, file_path, file_name FROM tn_files WHERE id = ?", (tn_id,)).fetchone()
     if not row:
         raise HTTPException(status_code=404, detail="TN 파일을 찾을 수 없습니다.")
     path = Path(__file__).resolve().parent.parent / "uploads" / row["file_path"]
     if not path.is_file():
         raise HTTPException(status_code=404, detail="저장된 파일을 찾을 수 없습니다.")
-    return FileResponse(path, media_type="application/octet-stream", filename=f"{row['title']}.tn")
+    return FileResponse(path, media_type="application/octet-stream", filename=row["file_name"] or f"{row['title']}.tn")
 
 
 
@@ -193,6 +194,7 @@ def get_tn_file_list(page: int = Query(1, ge=1, description="페이지 번호"),
         "file_link": f"/tn/{row['id']}/file",
     } for row in rows]
     return {"ok": True, "message": "Success", "data": data}
+
 
 
 
